@@ -1,0 +1,442 @@
+---
+title: "SOLUTIONS Lecture 7: Data Wrangling"
+author: "PSYC417"
+format: docx
+editor: visual
+---
+
+# Data Wrangling Codebook (Solutions)
+
+## Recap
+
+We just learned how to bring packages others have created into R. We first must *download* the package using the **install.packages()** command. Then, each time we use R and want to use that package, we must load the package using the **library()** command.
+
+## The tidyverse
+
+Often times in data science, we must wrangle data into some form we can use. We may have data in multiple places, with many missing values, with more rows than we need, or some other issue that requires us to calibrate before we begin analyses. In base R, we already know how to subset, merge, and index values in simple ways. However, we talked about how this can be unruly, requiring many commas, dollar signs, and lines of code when what we need to do to the data is complex.
+
+This is where *the tidyverse* comes in. The *tidyverse* is a series of packages created by Hadley Wickham, one of the most prolific data scientists *ever*. He is currently the chief data scientist at Posit (i.e., RStudio's parent company). Hadley is a proponent of *tidy data*, or optimally cleaned data with minimal code required. He is also, among other things, the creator of several frameworks (such as Split-Apply-Combine) that we're going to implement!
+
+The packages from the tidyverse that we are going to use today are primarily **tidyr** and **dplyr**, though we may refer to others like **readr** and we will soon use others like **ggplot2** (the best data visualization library on the market).
+
+The tidyverse has a sentence-like syntax. An example is below.
+
+```{r}
+#new_df = original_df %>%
+#  action() %>%
+#  action() %>% 
+#  ...until you're done
+```
+
+## Loading Required Packages
+
+Installing and loading the tidyverse will load all the constituent packages. Although this is fine, I think it's better to call out the packages you will be using by name.
+
+**Note:** We can use functions from the dplyr package that is loaded in when we load in the tidyverse. But we won't be using the syntax **tidyverse::function_name()** syntax when we do that. Instead, we'll refer to the actual package the function comes from, like **dplyr::function_name()**.
+
+```{r}
+library(tidyverse) # loads everything, including dplyr, tidyr, and ggplot2
+
+# equivalently, and preferred
+library(dplyr)
+library(tidyr)
+```
+
+## Our Data
+
+We are going to use data from two different data sets today: one detailing campaign contributions from various companies during the 2023-2024 election cycle (**campaign_contributions.csv**) and one detailing features of the Fortune500 companies circa 2023-2024 (**fortune_500.csv**).
+
+These are in the Datasets folder, so be sure to include the file paths to read them in!
+
+```{r}
+# load in both data sets
+campaign <- read.csv(file = "campaign_contributions.csv")
+fortune500 <- read.csv(file = "fortune_500.csv")
+```
+
+## Data Manipulation
+
+### An Important Note
+
+In the tidyverse, we will be using its pipe operator (%\>%) to chain together many operations on the data in a row. (In base R, you could use the very similar \|\> pipe operator, but there are small differences so we will use %\>%.) This will function much like a grammatical "do this and then...". You will need to be sure to *save this to an object* or else you will just be performing calculations and saving them nowhere.
+
+```{r}
+# This doesn't go into your global environment
+fortune500 %>%
+  dplyr::filter(rank < 6) # show the top 5 companies
+
+# Be sure to save it to a data frame when you want to do that 
+top5 <- fortune500 %>%
+  dplyr::filter(rank < 6)
+
+top5
+```
+
+## Subsetting Rows by Value
+
+### Base R
+
+Often times, we want to take a subset of the data, like we did above with the top 5 companies.
+
+Let's try this in base R with the campaign contributions data set by seeing the data for donors that lean conservative.
+
+```{r}
+# subset the data in base R
+# approach 1 
+subset(campaign, lean == "Leans Conservative")
+
+# approach 2
+campaign[campaign$lean == "Leans Conservative",]
+```
+
+### dplyr::filter()
+
+Then do it in the tidyverse using **dplyr::filter()**.
+
+```{r}
+# in dplyr
+campaign %>% 
+  dplyr::filter(lean == "Leans Conservative")
+```
+
+### Subsetting by multiple values
+
+Now, lets's look at multiple values.
+
+#### Base R
+
+In base R, try subsetting for donors that lean liberal and spend more than \$10,000.
+
+```{r}
+# subset for multiple conditions in base R
+## approach 1 
+subset(campaign, lean == "Leans Liberal" & total > 10000)
+
+## approach 2
+campaign[campaign$lean == "Leans Liberal" & campaign$total > 10000,]
+```
+
+#### dplyr::filter()
+
+Now do it in the tidyverse. (Note: We could do as many conditions as we want like in base R!)
+
+```{r}
+# filter for multiple conditions in tidyverse
+campaign %>% 
+  dplyr::filter(lean == "Leans Liberal", total > 10000)
+```
+
+### Filtering out Missing Data
+
+We can filter out missing values in specific columns by using something like: **dplyr::filter(!is.na(lean))** which removes all rows with missing values in the lean column. This would do nothing here since the data are complete. If we wanted to remove rows with missing data in any column, we could use **dplyr::filter(complete.cases(.))**.
+
+```{r}
+# sample data frame
+test <- data.frame(x = c(NA,1:10), y = c(1:10, NA))
+
+# only complete data for x
+test %>% 
+  dplyr::filter(!is.na(x))
+
+# only complete data
+test %>% 
+  dplyr::filter(complete.cases(.))
+```
+
+## Selecting Rows
+
+We know that sometimes, we want to index by numeric position rather than a specific value. We may want...
+
+-   Rows 50-100
+
+-   The first 10 or last 10 rows
+
+-   A number of random rows
+
+-   ...and so on.
+
+### Base R
+
+How might you grab the 10th row from fortune500 in base R? What about rows 20 through 30?
+
+```{r}
+# choose the 10th row
+fortune500[10, ]
+
+# choose rows 20 through 30
+fortune500[20:30, ]
+```
+
+### dplyr::slice()
+
+The **dplyr::slice()** commands will do this for us. Note: In most of these commands, you can use n = \# to get that specific number of rows, prop = \[value between 0 and 1\] to get a specified proportion of rows.
+
+-   **dplyr::slice_head()** will give us the first number of rows.
+
+-   **dplyr::slice_tail()** will give us the last number of rows.
+
+-   **dplyr::slice()** will give us rows \_ through \_.
+
+-   **dplyr::slice_sample()** will give us a random number of rows.
+
+-   **dplyr::slice_min()** will give us the smallest valued number of rows in a column.
+
+-   **dplyr::slice_max()** will give us the largest valued number of rows in a column.
+
+```{r}
+# give me the 3 smallest donors overall 
+campaign %>% 
+  dplyr::slice_min(total, n = 3)
+# note it's not just 3 rows because of the tie 
+
+# give me the last 5 rows of the dataset
+campaign %>% 
+  dplyr::slice_tail(n = 5)
+
+# give me the 10th, 50th, and 100th rows
+campaign %>%
+  dplyr::slice(10,50,100)
+
+# give me the first 25 percent of the dataset 
+campaign %>% 
+  dplyr::slice_head(prop = 0.25)
+
+# give me the biggest 100 rows of donations to Democrats
+campaign %>%
+  dplyr::slice_max(to_dems, n = 100)
+```
+
+## Working with Columns
+
+With specific rows filtered and/or sliced, we may only want certain columns to carry forward in our analysis.
+
+### Base R
+
+In base R, create a data frame with only the contributor, their total donation, how they lean politically, and what industry they're in.
+
+```{r}
+campaign[,c("contributor","total","lean","industry")]
+```
+
+### dplyr::select()
+
+You can use dplyr::select() to select columns by name, no concatenation needed.
+
+```{r}
+campaign %>% 
+  dplyr::select(contributor, total, lean, industry)
+```
+
+### Removing Columns
+
+We can also use select to remove columns we don't want instead. You can use !c(col1, col2, ...) to remove as many columns as you want by name.
+
+-   Remove lean, industry, total, to_dems, and to_repubs.
+
+```{r}
+campaign %>% 
+  dplyr::select(!c(lean, industry, total, to_dems, to_repubs))
+```
+
+### Special Selecting Tools
+
+Select allows us to do very powerful things:
+
+-   **dplyr::starts_with()** allows us to select columns that start with a value (e.g., letter) or series of values (e.g., letters).
+
+-   **dplyr::ends_with()** allows us to select columns that end with a value (e.g., letter) or series of values (e.g., letters).
+
+-   **dplyr::contains()** allows us to select columns that contain a certain value (e.g., letter) or series of values (e.g., letters).
+
+-   **dplyr::everything()** allows us to return the remainder of the variables in the dataset after selecting a few if we want to reorder the dataset, for example.
+
+Note: None of the above are case sensitive!
+
+```{r}
+# grab columns that start with t
+campaign %>%
+  dplyr::select(dplyr::starts_with("t"))
+
+# grab columns that end with s
+campaign %>%  
+  dplyr::select(dplyr::ends_with("s"))
+
+# grab columns that contain "con"
+campaign %>%
+  dplyr::select(dplyr::contains("con"))
+
+# reorder columns
+campaign %>% 
+  dplyr::select(total, lean, dplyr::everything())
+```
+
+## Transforming Data
+
+With our remaining columns, we may need to perform specific transformations on the data (such as calculate which percentage of donations went to a particular group).
+
+### Base R
+
+In base R, create a column called "perc_dems" that is the percent of their total donations given to Democrats.
+
+[**Change the total donations to be in millions of dollars.**]{.underline}
+
+```{r}
+campaign$perc_dems = campaign$to_dems/campaign$total*100
+campaign$total = campaign$total/1000000
+```
+
+### dplyr::mutate()
+
+Now do this in the tidyverse with **dplyr::mutate()**!
+
+```{r}
+campaign %>% 
+  dplyr::mutate(perc_dems = to_dems/total*100, total = total/1000000)
+```
+
+## Organizing the Data
+
+Once everything is together, we may want to arrange the data based on a column's values.
+
+### Base R
+
+Sort the data frame in base R by the largest donors first.
+
+```{r}
+campaign[order(campaign$total, decreasing = TRUE),]
+```
+
+### dplyr::arrange()
+
+Now do it in the tidyverse (but do it for smallest donors first).
+
+Hint: Do you need **dplyr::desc()**?
+
+```{r}
+campaign %>% 
+  dplyr::arrange(total)
+# you do not need desc since that puts it in descending order and we wanted smallest to largest
+
+# greatest to least 
+campaign %>% 
+  dplyr::arrange(dplyr::desc(total))
+```
+
+## Data Summaries
+
+The final step of most workflows is to summarize the data, such as by creating average donations to liberal or conservative groups.
+
+Calculate the mean of donations to Democrats and standard deviation of donations to Republicans in base R.
+
+```{r}
+mean(campaign$to_dems); sd(campaign$to_repubs)
+```
+
+### dplyr::summarise()
+
+Now do it in the tidyverse. You can create named summaries in the function (e.g., **con_mean = mean(VARIABLE)**)
+
+```{r}
+campaign %>% 
+  dplyr::summarise(avg_dems = mean(to_dems), sd_repubs = sd(to_repubs))
+```
+
+## Grouped Data
+
+The above summaries are quite simple. We often times want more intricate summaries, such as summarizing by average donations per industry.
+
+This is part of the split-apply-combine framework, where you group the data by a variable, apply a function, and combine the data to show the results.
+
+### Base R
+
+We will ignore how to do this in base R.
+
+```{r}
+# one case
+mean(campaign[campaign$lean=="Leans Republican","to_repubs"])
+# and would need to repeat many times...
+```
+
+### dplyr::group_by()
+
+In the tidyverse, calculate the average donations to Democrats and to Republicans based on the leaning of the organization.
+
+-   You will start with your data frame, group by the variable, and then summarize using the methods we learned above.
+
+```{r}
+# start the pipeline 
+campaign %>% 
+  dplyr::group_by(lean) %>%
+  dplyr::summarise(avg_dems = mean(to_dems), avg_repubs = mean(to_repubs))
+```
+
+## Joining Data Sets
+
+We often times want to join data sets by shared values, such as students in majors or patients with conditions. We learned simple forms of this in base R with merge(), c(), rbind(), and cbind(). The tidyverse gives us many more options, however...
+
+-   **dplyr::left_join()** will join two datasets by retaining every row from the left-hand-side and retaining the matching rows from the right-hand-side. (Which is left and right is arbitrary.)
+
+-   **dplyr::right_join()** will do the same for the right-hand-side. (Which is right and left is arbitrary.)
+
+-   **dplyr::inner_join()** will only retain the matching rows for a specific match key (i.e., column).
+
+-   **dplyr::full_join()** will retain every row from both data frames.
+
+Which is the left and right dataset is generally arbitrary. What you need to thinking about is if there is a "dominant" starting data frame. If so, it is customary to put that on the left. Then you need to consider what shared information you want, and if you only want shared information.
+
+Apply all of these to the campaign and fortune500 data frames (campaign on the left, fortune500 on the right) and observe the differences. Calculate the average total donations for a reference point and see how it changes.
+
+```{r}
+# left join 
+dplyr::left_join(campaign, fortune500, join_by("contributor" == "company")) %>% 
+  dplyr::summarise(mean(total))
+
+# right join 
+dplyr::right_join(campaign, fortune500, join_by("contributor" == "company")) %>% 
+  dplyr::summarise(mean(total, na.rm = TRUE))
+
+# full join 
+dplyr::full_join(campaign, fortune500, join_by("contributor" == "company")) %>% 
+  dplyr::summarise(mean(total, na.rm = TRUE))
+
+# inner join 
+dplyr::inner_join(campaign, fortune500, join_by("contributor" == "company")) %>% 
+  dplyr::summarise(mean(total))
+```
+
+## Data Restructuring
+
+Sometimes we need data to be in a different form. For example, if we have multiple observations of the same people, we may want each person to have multiple rows. This is called **long form data**. However, some analyses require only one row per person. That means each column with have multiple observations of the same variable at different time points. This is called **wide form data**.
+
+We can use the **tidyr::pivot_long()** and **tidyr::pivot_wider()** functions to restructure data into the form we want. Examples using the built-in Seatbelts data and ChickWeight data are below.
+
+### tidyr::pivot_longer() using the Seatbelts data
+
+```{r}
+# Let's take a look at our dataframe
+Seatbelts <- as.data.frame(Seatbelts)
+
+# I want the data to have 1 column that specifies location in the car (front and rear) called "Location" and 1 column that indicates the number of deaths for passengers in that location called "Deaths"
+Seatbelts<-Seatbelts%>%
+  tidyr::pivot_longer(front:rear, names_to = "Location", values_to = "Deaths")
+# view the result
+Seatbelts
+```
+
+### tidyr::pivot_wider() using the ChickWeight data
+
+```{r}
+# Let's take a look at our dataframe
+ChickWeight <- as.data.frame(ChickWeight)
+
+# I want the dataframe to show one row per chick where there are separate columns for each day
+ChickWeight<-ChickWeight %>%
+  tidyr::pivot_wider(names_from = "Time", values_from = "weight")
+
+# view the result
+ChickWeight
+```
+
+# End of Script
+
+That's all for now!
